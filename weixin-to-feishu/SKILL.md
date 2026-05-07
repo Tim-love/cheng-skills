@@ -235,17 +235,45 @@ rm -f ~/feishu_article.md ~/feishu_mini.md
 
 ### 3. 推送飞书私信（最后一步，必做）
 
+> ⚠️ **三条踩坑铁律**（实战翻车后总结，不要再犯）：
+>
+> 1. **IM 推送 NEVER 用 `--markdown @file.md`**——`docs +update/+create` 支持 `@filename` 读文件，但 **`im +messages-send` 不支持**，`@feishu_msg.md` 会被当成字面字符串发出（用户收到一条消息内容就是 `@feishu_msg.md` 七个字符），非常尴尬
+> 2. **必须用环境变量 + heredoc 包内容**，避免 shell 转义把 `+` / `*` / `>` 等字符切断 cmdline
+> 3. **发完必须看完整 JSON**：`"ok": true` + `data.message_id`。**禁用 `tail -5` 截输出**（会把关键字段截掉，让你误判成功）
+
+**正确写法**：
+
 ```bash
 USER_OPEN_ID=$(lark-cli auth list --jq '.[0].userOpenId' -r 2>/dev/null \
   || lark-cli auth list | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["userOpenId"])')
 
-lark-cli im +messages-send --as bot --user-id "$USER_OPEN_ID" --markdown "📝 **已保存到飞书**
+# 用环境变量 + heredoc 包内容（避免 shell 转义错误）
+MSG=$(cat <<'EOF'
+📝 **已保存到飞书**
 
 《文档标题》
 
 🔗 https://www.feishu.cn/docx/{doc_id}
 
-来源：xxx"
+来源：xxx
+EOF
+)
+lark-cli im +messages-send --as bot --user-id "$USER_OPEN_ID" --markdown "$MSG" 2>&1 | head -15
+# 看到 "ok": true + message_id 才算成功
+```
+
+**简单短消息可以直接内联**（不超过 2~3 行、不含特殊字符）：
+```bash
+lark-cli im +messages-send --as bot --user-id "$USER_OPEN_ID" --markdown "📝 已保存：https://..." 2>&1 | head -15
+```
+
+**如果发现自己发了错误消息**（比如 `@feishu_msg.md` 字面值）：
+
+```bash
+# 立刻撤回
+lark-cli im messages delete --as bot --params '{"message_id":"om_xxx从上一条返回里拿"}'
+# 看到 "code": 0, "msg": "success" 即撤回成功
+# 然后用正确写法重发
 ```
 
 emoji 选择：公众号文章用 📰；视频转写用 📚 或 📝。

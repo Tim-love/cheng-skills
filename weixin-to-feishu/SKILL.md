@@ -138,14 +138,36 @@ python3 ~/cheng-skills/weixin-to-feishu/scripts/transcribe.py "视频URL"
 
 **为什么默认火山而非百炼：**
 - 火山 BigASR 标准版**单次支持 ≤5h / ≤1GB 音频**，不需要切片，代码简单
-- 火山中文识别准确率 + 标点 + ITN 实测优于 qwen3-asr-flash（尤其专有名词 / 方言）
 - 异步任务模式，submit 秒返，poll 间隔 2s
 - 状态码 `20000003`（无人声）也算成功，返回空字符串而不是抛错
 
-**ASR Provider 切换：**
+**实测对比**（同一条 6 分 15 秒中英混合视频，2026-05-07）：
+
+| 维度 | 百炼 qwen3-asr-flash | 火山 BigASR 标准版 |
+|---|---|---|
+| 耗时 | 144.8 秒（3 段串行）/ ~50 秒（3 段并发，新版）| **33.9 秒**（单次提交） |
+| 单次上限 | ~185 秒（超过必切片） | ≤5 小时 |
+| 中文准确率 | 高 | 高 |
+| **中英混合专有名词** | **明显更准** | 明显错听更多 |
+| 错听例子 | — | "Obsidian"→"ofc 店"; "Skills"→"scales"; "Wiki"→"Vicky"; "IMA"→"ima"; "Claude Code"→"cloud code" |
+
+> 一句话：**火山速度赢 ~3-4 倍，但中英混合专有名词识别明显输**。整理稿子的人工修字成本可能抵消速度优势。
+
+**Provider 选择决策表**：
+
+| 视频特征 | 推荐 Provider | 原因 |
+|---|---|---|
+| 长视频（≥5 分钟）+ 纯中文 | 火山 | 速度优势完全展现 |
+| 短视频（≤3 分钟）| 二者皆可 | 百炼也不切片 |
+| **中英混合 / 含 AI / 编程 / 工具名等专有名词** | **百炼** | 错字少改起来快 |
+| **送提词器念的稿子**（xiaosong-to-feishu 类）| **百炼** | 错字传到提词器很尴尬 |
+| 赶时间，专有名词少，中文为主 | 火山 | 4× 速度优势 |
+| 无脑跑（无所谓） | `auto`（默认走火山，失败 fallback 百炼）| 鲁棒性最高 |
+
+**ASR Provider 切换**：
 - 环境变量 `ASR_PROVIDER=auto`（默认）→ 先试火山，失败自动切百炼
-- `ASR_PROVIDER=volc` → 仅火山
-- `ASR_PROVIDER=dashscope` → 仅百炼
+- `ASR_PROVIDER=volc` → 仅火山（适合长视频纯中文）
+- `ASR_PROVIDER=dashscope` → 仅百炼（适合中英混合 / 提词器场景）
 
 **依赖：**
 - `ffmpeg`（`apt-get install -y ffmpeg` / `brew install ffmpeg`）

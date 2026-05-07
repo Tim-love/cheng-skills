@@ -180,8 +180,11 @@ class DashscopeASR(ASRProvider):
         chunk_dir = tempfile.mkdtemp(prefix="dashscope_chunks_")
         try:
             chunks = self._split(mp3_path, chunk_dir)
-            parts = [self._one(c).strip() for c in chunks]
-            return "\n".join(p for p in parts if p)
+            # 并发提交所有 chunk（百炼独立段无依赖，串行白等）
+            from concurrent.futures import ThreadPoolExecutor
+            with ThreadPoolExecutor(max_workers=min(len(chunks), 5)) as ex:
+                parts = list(ex.map(self._one, chunks))
+            return "\n".join(p.strip() for p in parts if p.strip())
         finally:
             shutil.rmtree(chunk_dir, ignore_errors=True)
 
